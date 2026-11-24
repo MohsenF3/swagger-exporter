@@ -1,6 +1,6 @@
 # Swagger Exporter
 
-Chrome extension for previewing one documented API endpoint and copying its contract as Markdown. Downloads, text exports, and PDF actions are not included. Documents are processed locally. No backend, accounts, password collection, or API execution.
+Chrome extension for previewing one documented API endpoint and copying its contract as Markdown or its schema as TypeScript. No downloads or PDF actions. Documents are processed locally. No backend, accounts, password collection, or API execution.
 
 ## Build and install
 
@@ -16,7 +16,7 @@ npm run check
 3. Click **Load unpacked** and select this project's `dist` folder.
 4. Sign into Swagger normally, then open an endpoint.
 5. Click the extension and **Extract current endpoint**. Keep popup open until preview loads.
-6. Confirm the endpoint, review warnings and illustrative examples, then choose **Copy Markdown**. Generated examples start enabled; uncheck them for schema-only context.
+6. Confirm the endpoint, review warnings and illustrative examples, then choose **Copy Markdown**. Generated examples start enabled; uncheck them for schema-only context. For paste-ready types, switch the export view to **TypeScript** and choose **Copy TypeScript**.
 
 For your backend, start at `https://silver.towallet.org/api/docs/`. Its server advertises HTTP Basic authentication. Real authenticated retrieval still needs testing in your browser; successful page login does not guarantee specification retrieval.
 
@@ -36,6 +36,8 @@ If multiple sources are discovered, choose the intended specification. If discov
 Readable mode merges path/operation parameters using name and location, retaining operation overrides. Shared request bodies appear once for identical media definitions. Simple object fields and nested objects/array items become readable tables with access flags, enum labels, lengths, and ranges; complex/conflicting composition remains JSON. Arrays include item types. Parameter descriptions have their own column. Recursive/deep schemas stop with explicit notices; use raw mode for full fidelity. Nested referenced models remain available when required.
 
 Raw mode preserves `pathContext`, `operation`, and a `references` map with original definitions. Use raw mode for full source fidelity and technical metadata. Neither mode is a replacement standalone OpenAPI document.
+
+TypeScript view shows paste-ready `export type` aliases for the selected endpoint. Parameters, documented headers, and body types stay separate; body names distinguish response statuses and media types. Local referenced schemas are included, with separate request/response shapes when access rules change fields. A single successful response backed by a named model copies the model without an endpoint wrapper. Types use schemas only, never examples. Routine validation details stay in Markdown; TypeScript comments flag unsupported shapes and structural approximations. This is not runtime validation or a client SDK.
 
 ## Privacy and limitations
 

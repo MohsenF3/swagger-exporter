@@ -1,6 +1,7 @@
 import { extract, matchFragment, operations, parseSpec, MAX_BYTES, type Contract, type ObjectValue, type Operation } from './contract.ts';
 import { documentation, exportContract, type ExportOptions } from './documentation.ts';
 import { receiveWorkspace } from './delivery.ts';
+import { exportTypeScript } from './typescript.ts';
 import './style.css';
 
 const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -10,6 +11,9 @@ let documentValue: ObjectValue | undefined;
 let items: Operation[] = [];
 let selected: Contract | undefined;
 let importGeneration = 0;
+const view = get<HTMLSelectElement>('export-view');
+const copy = get<HTMLButtonElement>('copy');
+const typescriptSource = get('typescript-source');
 const mode = get<HTMLSelectElement>('export-mode');
 const generatedExamples = get<HTMLInputElement>('generated-examples');
 const options = (): ExportOptions => ({ raw: mode.value === 'raw', generatedExamples: generatedExamples.checked });
@@ -66,7 +70,7 @@ splitter.addEventListener('keydown', event => {
 });
 new ResizeObserver(() => resizeSidebar(sidebarWidth)).observe(workspace);
 
-function show(operation: Operation, navigate = true): void {
+function show(operation: Operation): void {
   if (!documentValue) return;
   try {
     const contract = extract(documentValue, operation);
@@ -76,58 +80,67 @@ function show(operation: Operation, navigate = true): void {
     get('method').textContent = operation.method;
     get('path').textContent = operation.path;
     get('summary').textContent = operation.summary || 'No summary provided.';
-    generatedExamples.disabled = mode.value === 'raw';
-    const warnings = contract.warnings;
-    get('warnings').replaceChildren(...warnings.map(warning => {
-      const li = document.createElement('li'); li.textContent = warning; return li;
-    }));
-    const blocks = documentation(contract, options());
-    get('sections').replaceChildren(...blocks.map(block => {
-      const section = document.createElement('section'); section.className = 'contract-section';
-      const heading = document.createElement('h3'); heading.textContent = block.heading;
-      section.append(heading);
-      if ('text' in block && block.text) {
-        const text = document.createElement('p'); text.className = 'documentation-text'; text.textContent = block.text; section.append(text);
-      }
-      if ('columns' in block && block.columns) {
-        const wrapper = document.createElement('div'); wrapper.className = 'table-scroll'; wrapper.tabIndex = 0;
-        wrapper.setAttribute('role', 'region'); wrapper.setAttribute('aria-label', block.heading);
-        const table = document.createElement('table');
-        const head = table.createTHead().insertRow();
-        for (const label of block.columns) { const th = document.createElement('th'); th.scope = 'col'; th.textContent = label; head.append(th); }
-        const body = table.createTBody();
-        for (const row of block.rows ?? []) { const tr = body.insertRow(); for (const value of row) { const td = tr.insertCell(); td.textContent = value; } }
-        wrapper.append(table); section.append(wrapper);
-      }
-      if (block.json !== undefined) {
-        const pre = document.createElement('pre'); pre.textContent = JSON.stringify(block.json, null, 2); pre.tabIndex = 0;
-        pre.setAttribute('aria-label', block.heading); section.append(pre);
-      }
-      return section;
-    }));
+    renderPreview(contract);
     for (const button of document.querySelectorAll<HTMLButtonElement>('#endpoints button')) {
-      button.setAttribute('aria-current', String(button.dataset.key === `${operation.method} ${operation.path}`));
+      button.setAttribute('aria-current', String(button.dataset.key === contract.title));
     }
     document.title = `${contract.title} — Swagger Exporter`;
-    status.textContent = 'Contract ready. Review warnings and examples before sharing.';
-    if (navigate) {
-      picker.open = !mobile.matches;
-      if (mobile.matches) get('path').focus({ preventScroll: true });
-      requestAnimationFrame(() => {
-        get('preview').scrollIntoView({ block: 'start', behavior: 'instant' });
-        if (!mobile.matches) {
-          const list = get('endpoints');
-          const active = list.querySelector<HTMLElement>('[aria-current="true"]');
-          if (active) {
-            const bounds = list.getBoundingClientRect();
-            const item = active.getBoundingClientRect();
-            if (item.top < bounds.top) list.scrollTop += item.top - bounds.top;
-            else if (item.bottom > bounds.bottom) list.scrollTop += item.bottom - bounds.bottom;
-          }
+    status.textContent = 'Contract ready.';
+    picker.open = !mobile.matches;
+    if (mobile.matches) get('path').focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      get('preview').scrollIntoView({ block: 'start', behavior: 'instant' });
+      if (!mobile.matches) {
+        const list = get('endpoints');
+        const active = list.querySelector<HTMLElement>('[aria-current="true"]');
+        if (active) {
+          const bounds = list.getBoundingClientRect();
+          const item = active.getBoundingClientRect();
+          if (item.top < bounds.top) list.scrollTop += item.top - bounds.top;
+          else if (item.bottom > bounds.bottom) list.scrollTop += item.bottom - bounds.bottom;
         }
-      });
-    }
+      }
+    });
   } catch (error) { status.textContent = error instanceof Error ? error.message : 'Could not extract endpoint.'; }
+}
+
+function renderPreview(contract: Contract): void {
+  const typescript = view.value === 'typescript';
+  for (const id of ['markdown-options', 'markdown-warnings', 'sections']) get(id).hidden = typescript;
+  get('typescript-preview').hidden = !typescript;
+  copy.textContent = typescript ? 'Copy TypeScript' : 'Copy Markdown';
+  if (typescript) {
+    typescriptSource.textContent = exportTypeScript(contract);
+    return;
+  }
+  generatedExamples.disabled = mode.value === 'raw';
+  get('warnings').replaceChildren(...contract.warnings.map(warning => {
+    const li = document.createElement('li'); li.textContent = warning; return li;
+  }));
+  const blocks = documentation(contract, options());
+  get('sections').replaceChildren(...blocks.map(block => {
+    const section = document.createElement('section'); section.className = 'contract-section';
+    const heading = document.createElement('h3'); heading.textContent = block.heading;
+    section.append(heading);
+    if ('text' in block && block.text) {
+      const text = document.createElement('p'); text.className = 'documentation-text'; text.textContent = block.text; section.append(text);
+    }
+    if ('columns' in block && block.columns) {
+      const wrapper = document.createElement('div'); wrapper.className = 'table-scroll'; wrapper.tabIndex = 0;
+      wrapper.setAttribute('role', 'region'); wrapper.setAttribute('aria-label', block.heading);
+      const table = document.createElement('table');
+      const head = table.createTHead().insertRow();
+      for (const label of block.columns) { const th = document.createElement('th'); th.scope = 'col'; th.textContent = label; head.append(th); }
+      const body = table.createTBody();
+      for (const row of block.rows ?? []) { const tr = body.insertRow(); for (const value of row) { const td = tr.insertCell(); td.textContent = value; } }
+      wrapper.append(table); section.append(wrapper);
+    }
+    if (block.json !== undefined) {
+      const pre = document.createElement('pre'); pre.textContent = JSON.stringify(block.json, null, 2); pre.tabIndex = 0;
+      pre.setAttribute('aria-label', block.heading); section.append(pre);
+    }
+    return section;
+  }));
 }
 
 function renderList(): void {
@@ -163,6 +176,7 @@ function load(text: string, hash: string, source: string): void {
   get('empty').hidden = false;
   get('preview').hidden = true;
   get('sections').replaceChildren();
+  typescriptSource.textContent = '';
   renderList();
   const match = matchFragment(items, hash);
   if (match) show(match);
@@ -182,8 +196,9 @@ get<HTMLInputElement>('file').addEventListener('change', async event => {
   finally { input.value = ''; }
 });
 search.addEventListener('input', renderList);
-mode.addEventListener('change', () => { if (selected) show(selected.operation, false); });
-generatedExamples.addEventListener('change', () => { if (selected) show(selected.operation, false); });
+for (const control of [view, mode, generatedExamples]) {
+  control.addEventListener('change', () => { if (selected) renderPreview(selected); });
+}
 
 const toast = get('toast');
 const toastMessage = get('toast-message');
@@ -206,13 +221,17 @@ function showToast(message: string, error = false): void {
     if (!error) toastTimer = setTimeout(clearToast, 3000);
   });
 }
-toastDismiss.addEventListener('click', () => { clearToast(); get('copy').focus({ preventScroll: true }); });
+toastDismiss.addEventListener('click', () => { clearToast(); copy.focus({ preventScroll: true }); });
 let copying = false;
-get('copy').addEventListener('click', async () => {
+copy.addEventListener('click', async () => {
   if (!selected || copying) return;
+  const typescript = view.value === 'typescript';
+  const format = typescript ? 'TypeScript' : 'Markdown';
   copying = true;
-  try { await navigator.clipboard.writeText(exportContract(selected, options())); showToast('Markdown copied.'); }
-  catch { showToast('Clipboard access denied. Check browser clipboard permissions, then retry Copy Markdown.', true); }
+  try {
+    await navigator.clipboard.writeText(typescript ? typescriptSource.textContent ?? '' : exportContract(selected, options()));
+    showToast(`${format} copied.`);
+  } catch { showToast(`Clipboard access denied. Check browser clipboard permissions, then retry Copy ${format}.`, true); }
   finally { copying = false; }
 });
 

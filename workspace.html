@@ -25,16 +25,18 @@
       <section id="preview" hidden>
         <div class="contract-heading"><span id="method" class="method"></span><h2 id="path" tabindex="-1"></h2></div>
         <p id="summary"></p>
-        <div class="export-options">
+        <div id="markdown-options" class="export-options">
           <label for="export-mode">Document format</label>
           <select id="export-mode"><option value="readable">Readable documentation</option><option value="raw">Raw contract</option></select>
           <label class="checkbox-label"><input id="generated-examples" type="checkbox" checked> Include illustrative generated examples</label>
         </div>
         <div class="toolbar" aria-label="Export contract">
+          <select id="export-view" aria-label="Export view"><option value="markdown">Markdown</option><option value="typescript">TypeScript</option></select>
           <button id="copy" class="primary">Copy Markdown</button>
         </div>
-        <section class="warnings" aria-label="Contract warnings"><h3>Before sharing</h3><ul id="warnings"></ul></section>
+        <section id="markdown-warnings" class="warnings" aria-label="Contract warnings"><h3>Before sharing</h3><ul id="warnings"></ul></section>
         <div id="sections"></div>
+        <pre id="typescript-preview" tabindex="0" aria-label="TypeScript preview" hidden><code id="typescript-source"></code></pre>
       </section>
     </article>
   </main>

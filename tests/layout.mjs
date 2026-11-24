@@ -165,6 +165,27 @@ try {
     assert.deepEqual(copied.split('\n').filter(line => line.startsWith('## ')), headings.map(heading => `## ${heading}`));
     assert.ok(copied.includes(mode === 'raw' ? '## references' : 'backend-provided'));
   }
+  const setView = value => evaluate(`document.getElementById('export-view').value = ${JSON.stringify(value)}; document.getElementById('export-view').dispatchEvent(new Event('change'))`);
+  assert.equal(await evaluate(`document.getElementById('export-view').value`), 'markdown');
+  await setView('typescript');
+  const typescript = await evaluate(`document.getElementById('typescript-source').textContent`);
+  assert.match(typescript, /export type GetProducts1Response200Json/);
+  assert.doesNotMatch(typescript, /backend-provided|"id": 99/);
+  assert.equal(await evaluate(`document.getElementById('markdown-options').hidden`), true);
+  assert.equal(await evaluate(`document.getElementById('typescript-preview').hidden`), false);
+  assert.equal(await evaluate(`document.getElementById('copy').textContent`), 'Copy TypeScript');
+  await clickCopy();
+  assert.equal(await copyFeedback(), 'TypeScript copied.');
+  assert.equal(await evaluate('navigator.clipboard.readText()'), typescript);
+  assert.ok(await toastInViewport());
+  await evaluate(`document.getElementById('export-mode').value = 'raw'; document.getElementById('generated-examples').checked = false`);
+  await setView('markdown');
+  await setView('typescript');
+  assert.equal(await evaluate(`document.getElementById('typescript-source').textContent`), typescript);
+  await setView('markdown');
+  await evaluate(`document.getElementById('export-mode').value = 'readable'; document.getElementById('generated-examples').checked = true; document.getElementById('export-mode').dispatchEvent(new Event('change'))`);
+  assert.equal(await evaluate(`document.getElementById('typescript-preview').hidden`), true);
+  assert.equal(await evaluate(`document.getElementById('copy').textContent`), 'Copy Markdown');
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await frame();
   const endScroll = await evaluate(`window.scrollTo(0, document.documentElement.scrollHeight); document.getElementById('copy').focus({ preventScroll: true }); scrollY`);
@@ -208,7 +229,7 @@ try {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab' });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab' });
     const focusStyles = await evaluate(`(() => {
-      const ids = ['search', 'export-mode', 'copy', 'generated-examples', 'file'];
+      const ids = ['search', 'export-mode', 'export-view', 'copy', 'generated-examples', 'file'];
       return ids.map(id => {
         const element = document.getElementById(id);
         element.focus();
@@ -250,7 +271,7 @@ try {
   })()`);
   assert.deepEqual(popupTheme, { background: 'rgb(105, 197, 200)', text: 'rgb(16, 39, 45)' });
   assert.equal(exceptions.length, 0, JSON.stringify(exceptions));
-  console.log('Layout check passed: sticky sidebar/search/toolbar, independent list, heading navigation, retained sidebar position, stable export options, mobile picker/focus, copy-only Markdown and viewport toast, generated-examples default, light/dark contrast, dark popup, pointer/keyboard resizing and width limits.');
+  console.log('Layout check passed: sticky sidebar/search/toolbar, independent list, heading navigation, retained sidebar position, stable export options, mobile picker/focus, Markdown and TypeScript clipboard, viewport toast, generated-examples default, light/dark contrast, dark popup, pointer/keyboard resizing and width limits.');
 } finally {
   clearTimeout(timeout);
   socket?.close();

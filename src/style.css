@@ -132,10 +132,14 @@ select { font: inherit; color: var(--ink); background: var(--surface); border: 1
 .checkbox-label input { width: auto; }
 .documentation-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .table-scroll { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.table-scroll table { border-collapse: collapse; table-layout: fixed; width: 100%; min-width: 600px; font-size: 13px; }
 th, td { text-align: left; vertical-align: top; padding: 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 th { background: var(--page); }
-td:nth-child(4) { min-width: 160px; }
+.table-scroll th:nth-child(1) { width: 17%; }
+.table-scroll th:nth-child(2), .table-scroll th:nth-child(3) { width: 13%; }
+.table-scroll th:nth-child(4) { width: 12%; }
+.table-scroll th:nth-child(6) { width: 20%; }
+.table-scroll th:nth-child(5):nth-last-child(2) { width: 25%; }
 :root :focus-visible, .file-button:focus-within, .checkbox-label:has(input:focus-visible) { border-color: var(--focus); }
 #splitter:focus-visible { border-inline-color: var(--focus); }
 @media (max-width: 800px) {

@@ -61,7 +61,9 @@ try {
   });
   await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/workspace.html` });
   await loaded;
-  const fixture = { openapi: '3.1.0', info: { title: 'Layout check', version: '1' }, paths: Object.fromEntries(Array.from({ length: 80 }, (_, index) => [`/products/${index}`, { get: { summary: 'Product', responses: { '200': { description: 'OK', content: { 'application/json': { schema: { type: 'object', properties: { id: { type: 'integer' } } }, example: Array.from({ length: 100 }, (_, id) => ({ id })) } } } } } }])) };
+  const permissions = Array.from({ length: 30 }, (_, index) => `MANAGE_STAFF_PERMISSION_${index}`);
+  const schema = { type: 'array', items: { type: 'object', properties: { id: { type: 'integer' }, permissions: { type: 'array', items: { type: 'string', enum: permissions } } } } };
+  const fixture = { openapi: '3.1.0', info: { title: 'Layout check', version: '1' }, paths: Object.fromEntries(Array.from({ length: 80 }, (_, index) => [`/products/${index}`, { get: { summary: 'Product', responses: { '200': { description: 'OK', content: { 'application/json': { schema, example: Array.from({ length: 100 }, (_, id) => ({ id })) } } } } } }])) };
   await evaluate(`(async () => {
     const transfer = new DataTransfer(); transfer.items.add(new File([${JSON.stringify(JSON.stringify(fixture))}], 'layout.json'));
     const file = document.getElementById('file'); file.files = transfer.files; file.dispatchEvent(new Event('change'));
@@ -71,11 +73,22 @@ try {
   await frame();
   await evaluate('window.scrollTo(0, 1200)');
   await frame();
+  const permissionsTable = () => evaluate(`(() => {
+    const wrapper = [...document.querySelectorAll('.table-scroll')].find(node => node.getAttribute('aria-label') === 'Response 200 schema[]');
+    const table = wrapper.querySelector('table');
+    const columns = [...table.querySelectorAll('th')].map(cell => cell.getBoundingClientRect().width);
+    const panel = document.querySelector('.document').getBoundingClientRect();
+    const bounds = wrapper.getBoundingClientRect();
+    return { columns, width: wrapper.clientWidth, content: wrapper.scrollWidth, contained: bounds.left >= panel.left && bounds.right <= panel.right, overflow: document.documentElement.scrollWidth > innerWidth };
+  })()`);
   const desktop = await evaluate(`(() => {
     const rect = selector => { const r = document.querySelector(selector).getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; };
     const list = document.getElementById('endpoints');
     return { header: rect('.topbar'), rail: rect('.rail'), search: rect('#search'), list: rect('#endpoints'), toolbar: rect('.toolbar'), listScrollable: list.scrollHeight > list.clientHeight, preMax: getComputedStyle(document.querySelector('pre')).maxHeight, scroll: scrollY };
   })()`);
+  const wideTable = await permissionsTable();
+  assert.ok(wideTable.contained && !wideTable.overflow && wideTable.content <= wideTable.width, JSON.stringify(wideTable));
+  assert.ok(wideTable.columns.every(width => width >= 70) && wideTable.columns[4] <= wideTable.width / 3, JSON.stringify(wideTable));
   assert.ok(desktop.scroll > 500);
   assert.ok(Math.abs(desktop.header.top) < 1);
   assert.ok(Math.abs(desktop.rail.top - desktop.header.bottom) < 1);
@@ -135,6 +148,10 @@ try {
   assert.equal(mobile.open, false);
   assert.equal(mobile.focus, 'path');
   assert.ok(mobile.width <= mobile.viewport);
+  await evaluate(`document.getElementById('export-mode').value = 'readable'; document.getElementById('export-mode').dispatchEvent(new Event('change'))`);
+  const narrowTable = await permissionsTable();
+  assert.ok(narrowTable.contained && !narrowTable.overflow && narrowTable.content > narrowTable.width, JSON.stringify(narrowTable));
+  assert.ok(narrowTable.columns.every(width => width >= 70), JSON.stringify(narrowTable));
   const controls = await evaluate(`({ buttons: [...document.querySelectorAll('.toolbar button')].map(button => button.id), generated: document.getElementById('generated-examples').checked })`);
   assert.deepEqual(controls.buttons, ['copy']);
   assert.equal(controls.generated, true);
@@ -161,8 +178,9 @@ try {
     assert.ok(await toastInViewport());
     const copied = await evaluate('navigator.clipboard.readText()');
     assert.ok(copied.startsWith('# GET /products/1'));
+    assert.ok(permissions.every(permission => copied.includes(`"${permission}"`)));
     const headings = await evaluate(`[...document.querySelectorAll('#sections h3')].map(heading => heading.textContent)`);
-    assert.deepEqual(copied.split('\n').filter(line => line.startsWith('## ')), headings.map(heading => `## ${heading}`));
+    assert.deepEqual(copied.split('\n').filter(line => line.startsWith('## ')).map(line => line.replace(/\\([\[\]])/g, '$1')), headings.map(heading => `## ${heading}`));
     assert.ok(copied.includes(mode === 'raw' ? '## references' : 'backend-provided'));
   }
   const setView = value => evaluate(`document.getElementById('export-view').value = ${JSON.stringify(value)}; document.getElementById('export-view').dispatchEvent(new Event('change'))`);

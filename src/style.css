@@ -80,6 +80,11 @@ label { display: block; font-size: 13px; margin-bottom: 8px; }
 .privacy { color: var(--muted); font-size: 13px; margin-left: auto; }
 .file-button { position: relative; display: inline-block; margin: 0; font-size: 14px; font-weight: 600; }
 .file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; padding: 0; }
+.toast { position: fixed; right: 20px; bottom: 20px; z-index: 30; display: flex; align-items: center; gap: 16px; max-width: min(440px, calc(100vw - 40px)); padding: 14px 18px; border: 1px solid var(--accent); border-radius: 6px; color: var(--ink); background: var(--surface); overflow-wrap: anywhere; }
+.toast:not([data-error]) { padding: 0; border: 0; pointer-events: none; }
+.toast p { margin: 0; min-width: 0; }
+.toast[data-error="true"] { border-color: var(--warning-line); background: var(--warning); color: var(--warning-ink); }
+.toast button { flex-shrink: 0; font-size: 13px; }
 .notice { padding: 12px 32px; border-bottom: 1px solid var(--line); font-size: 14px; background: var(--notice); overflow-wrap: anywhere; }
 .workspace { display: grid; grid-template-columns: var(--sidebar-width, 320px) 10px minmax(0, 1fr); align-items: start; min-height: calc(100dvh - var(--header-height)); }
 #splitter { position: sticky; top: var(--header-height); height: calc(100dvh - var(--header-height)); cursor: col-resize; touch-action: none; background: var(--page); border-inline: 1px solid var(--line); }

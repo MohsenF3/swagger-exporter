@@ -141,18 +141,56 @@ try {
   await send('Page.bringToFront');
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Browser.grantPermissions', { origin: `http://127.0.0.1:${server.address().port}`, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
+  const copyFeedback = () => evaluate(`(async () => {
+    const message = document.getElementById('toast-message');
+    for (let n = 0; n < 100; n++) {
+      if (message.textContent) return message.textContent;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    throw new Error('Copy feedback did not appear');
+  })()`);
+  const clickCopy = () => evaluate(`document.getElementById('toast-message').textContent = ''; document.getElementById('copy').click()`);
+  const toastInViewport = () => evaluate(`(() => {
+    const { left, right, top, bottom, height } = document.getElementById('toast').getBoundingClientRect();
+    return height > 0 && left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight;
+  })()`);
   for (const mode of ['raw', 'readable']) {
-    await evaluate(`document.getElementById('export-mode').value = ${JSON.stringify(mode)}; document.getElementById('export-mode').dispatchEvent(new Event('change')); document.getElementById('copy').click()`);
-    const copied = await evaluate(`(async () => { for (let n = 0; n < 100; n++) { if (document.getElementById('status').textContent === 'Markdown copied.') return navigator.clipboard.readText(); await new Promise(resolve => setTimeout(resolve, 10)); } throw new Error(document.getElementById('status').textContent); })()`);
+    await evaluate(`document.getElementById('export-mode').value = ${JSON.stringify(mode)}; document.getElementById('export-mode').dispatchEvent(new Event('change'))`);
+    await clickCopy();
+    assert.equal(await copyFeedback(), 'Markdown copied.');
+    assert.ok(await toastInViewport());
+    const copied = await evaluate('navigator.clipboard.readText()');
     assert.ok(copied.startsWith('# GET /products/1'));
     const headings = await evaluate(`[...document.querySelectorAll('#sections h3')].map(heading => heading.textContent)`);
     assert.deepEqual(copied.split('\n').filter(line => line.startsWith('## ')), headings.map(heading => `## ${heading}`));
     assert.ok(copied.includes(mode === 'raw' ? '## references' : 'backend-provided'));
   }
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  await frame();
+  const endScroll = await evaluate(`window.scrollTo(0, document.documentElement.scrollHeight); document.getElementById('copy').focus({ preventScroll: true }); scrollY`);
+  assert.ok(await evaluate(`document.getElementById('status').getBoundingClientRect().bottom < 0`), 'Fixture must have header status offscreen');
+  assert.ok(await evaluate(`(() => { const r = document.getElementById('copy').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`), 'Sticky copy button must stay reachable');
+  await clickCopy();
+  assert.equal(await copyFeedback(), 'Markdown copied.');
+  assert.ok(await toastInViewport());
+  assert.equal(await evaluate('document.activeElement.id'), 'copy');
+  assert.equal(await evaluate('scrollY'), endScroll);
+  await evaluate(`new Promise(resolve => setTimeout(resolve, 3100))`);
+  assert.equal(await toastInViewport(), false);
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await frame();
+  await evaluate(`navigator.clipboard.writeText = async () => { throw new Error('Denied'); }`);
+  await clickCopy();
+  const failure = 'Clipboard access denied. Check browser clipboard permissions, then retry Copy Markdown.';
+  assert.equal(await copyFeedback(), failure);
+  assert.equal(await evaluate('document.getElementById("toast-dismiss").hidden'), false);
+  await evaluate(`new Promise(resolve => setTimeout(resolve, 3100))`);
+  assert.equal(await copyFeedback(), failure);
+  assert.ok(await toastInViewport());
   for (const theme of ['dark', 'light']) {
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     const colors = await evaluate(`(() => {
-      const selectors = [':root', '.document', '.topbar', '.toolbar', '#search', '#export-mode', '.endpoint[aria-current="true"]', '.method', '.warnings', 'pre', 'th'];
+      const selectors = [':root', '.document', '.topbar', '.toolbar', '#search', '#export-mode', '.endpoint[aria-current="true"]', '.method', '.warnings', 'pre', 'th', '#toast'];
       return selectors.map(selector => {
         const style = getComputedStyle(document.querySelector(selector));
         return { selector, text: style.color, background: style.backgroundColor };
@@ -187,6 +225,9 @@ try {
     assert.equal(colors[0].background, theme === 'dark' ? 'rgb(21, 35, 48)' : 'rgb(237, 243, 249)');
     assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), `${theme} horizontal overflow`);
   }
+  await evaluate(`document.getElementById('toast-dismiss').focus(); document.getElementById('toast-dismiss').click()`);
+  assert.equal(await toastInViewport(), false);
+  assert.equal(await evaluate('document.activeElement.id'), 'copy');
   const popup = await readFile(join(root, 'popup.html'), 'utf8');
   assert.ok(!popup.includes('spec-url') && !popup.includes('manual-form'));
   assert.ok(popup.includes('id="extract"') && popup.includes('id="import"') && popup.includes('id="candidates"'));
@@ -209,7 +250,7 @@ try {
   })()`);
   assert.deepEqual(popupTheme, { background: 'rgb(105, 197, 200)', text: 'rgb(16, 39, 45)' });
   assert.equal(exceptions.length, 0, JSON.stringify(exceptions));
-  console.log('Layout check passed: sticky sidebar/search/toolbar, independent list, heading navigation, retained sidebar position, stable export options, mobile picker/focus, copy-only Markdown, generated-examples default, light/dark contrast, dark popup, pointer/keyboard resizing and width limits.');
+  console.log('Layout check passed: sticky sidebar/search/toolbar, independent list, heading navigation, retained sidebar position, stable export options, mobile picker/focus, copy-only Markdown and viewport toast, generated-examples default, light/dark contrast, dark popup, pointer/keyboard resizing and width limits.');
 } finally {
   clearTimeout(timeout);
   socket?.close();

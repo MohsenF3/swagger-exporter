@@ -49,7 +49,7 @@ External `$ref` fetching, advanced discriminator/mapping dependency discovery, r
 
 ## Workspace navigation
 
-Popup and workspace follow your system light/dark preference automatically, including controls, tables, code blocks, and warnings. No theme setting or saved preference.
+Popup and workspace follow your system light/dark preference automatically, including controls, tables, code blocks, and warnings. No theme setting or saved preference. Copy feedback appears in a fixed toast at any scroll position; success clears after 3 seconds, while clipboard failures stay until dismissed or retried.
 
 Drag desktop divider to resize endpoint sidebar; document takes remaining width. Focus divider and use Left/Right arrows (10 px, Shift for 50 px), Home/End to move to either edge. No fixed pane-width limits; either pane can shrink to zero, with divider kept accessible inside workspace. Width lasts until workspace closes; mobile uses stacked layout without divider.
 

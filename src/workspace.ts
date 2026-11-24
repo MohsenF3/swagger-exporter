@@ -185,10 +185,35 @@ search.addEventListener('input', renderList);
 mode.addEventListener('change', () => { if (selected) show(selected.operation, false); });
 generatedExamples.addEventListener('change', () => { if (selected) show(selected.operation, false); });
 
+const toast = get('toast');
+const toastMessage = get('toast-message');
+const toastDismiss = get('toast-dismiss');
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+let toastFrame = 0;
+function clearToast(): void {
+  cancelAnimationFrame(toastFrame);
+  clearTimeout(toastTimer);
+  delete toast.dataset.error;
+  toastDismiss.hidden = true;
+  toastMessage.textContent = '';
+}
+function showToast(message: string, error = false): void {
+  clearToast();
+  toastFrame = requestAnimationFrame(() => {
+    toast.dataset.error = String(error);
+    toastDismiss.hidden = !error;
+    toastMessage.textContent = message;
+    if (!error) toastTimer = setTimeout(clearToast, 3000);
+  });
+}
+toastDismiss.addEventListener('click', () => { clearToast(); get('copy').focus({ preventScroll: true }); });
+let copying = false;
 get('copy').addEventListener('click', async () => {
-  if (!selected) return;
-  try { await navigator.clipboard.writeText(exportContract(selected, options())); status.textContent = 'Markdown copied.'; }
-  catch { status.textContent = 'Clipboard access denied. Check browser clipboard permissions, then retry Copy Markdown.'; }
+  if (!selected || copying) return;
+  copying = true;
+  try { await navigator.clipboard.writeText(exportContract(selected, options())); showToast('Markdown copied.'); }
+  catch { showToast('Clipboard access denied. Check browser clipboard permissions, then retry Copy Markdown.', true); }
+  finally { copying = false; }
 });
 
 // Vite preview also works for local file imports, without extension APIs.

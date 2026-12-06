@@ -5,41 +5,29 @@ export async function openWorkspace(text?: string, hash = '', source = '', brows
   if (!text) return;
   if (tab.id === undefined) throw new Error('Workspace tab unavailable. Retry extraction.');
   const id = tab.id;
-  await new Promise<void>((resolve, reject) => {
-    let finished = false;
-    let sending = false;
-    let retry = false;
-    const finish = (error?: Error) => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timer);
-      browser.tabs.onUpdated.removeListener(listener);
-      if (error) reject(error); else resolve();
-    };
-    const transfer = async () => {
-      if (finished) return;
-      if (sending) { retry = true; return; }
-      sending = true;
-      try {
-        const reply = await browser.runtime.sendMessage({ type: 'import-spec', targetTab: id, text, hash, source });
-        if (finished) return;
-        if (reply?.received === true) {
-          try { await browser.tabs.update(id, { active: true }); finish(); }
-          catch { finish(new Error('Workspace received specification but could not activate its tab. Open workspace tab manually.')); }
-        } else if (reply?.received === false) finish(new Error('Specification import failed. Review workspace for details.'));
-      } catch { /* Workspace may still be loading; retry when its tab is ready. */ }
-      finally {
-        sending = false;
-        if (retry && !finished) { retry = false; void transfer(); }
-      }
-    };
-    const listener = (tabId: number, info: chrome.tabs.OnUpdatedInfo) => {
-      if (tabId === id && info.status === 'complete') void transfer();
-    };
-    const timer = setTimeout(() => finish(new Error('Workspace transfer failed. Retry extraction; keep popup open while loading.')), 8000);
-    browser.tabs.onUpdated.addListener(listener);
-    void transfer();
+  let expired = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      expired = true;
+      reject(new Error('Workspace transfer failed. Retry extraction; keep popup open while loading.'));
+    }, 8000);
   });
+  async function transfer(): Promise<void> {
+    while (!expired) {
+      const reply = await browser.runtime.sendMessage({ type: 'import-spec', targetTab: id, text, hash, source }).catch((error: unknown) => {
+        if (!(error instanceof Error) || !error.message.includes('Receiving end does not exist')) throw error;
+      });
+      if (expired) return;
+      if (reply?.received === false) throw new Error('Specification import failed. Review workspace for details.');
+      if (reply?.received === true) {
+        try { await browser.tabs.update(id, { active: true }); return; }
+        catch { throw new Error('Workspace received specification but could not activate its tab. Open workspace tab manually.'); }
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+  }
+  try { await Promise.race([transfer(), deadline]); } finally { clearTimeout(timer); }
 }
 
 export async function receiveWorkspace(load: (text: string, hash: string, source: string) => void, onError: (error: unknown) => void, browser = chrome): Promise<() => void> {

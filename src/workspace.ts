@@ -54,16 +54,11 @@ splitter.addEventListener('pointerdown', event => {
 splitter.addEventListener('pointermove', event => {
   if (drag?.pointer === event.pointerId) resizeSidebar(event.clientX - workspace.getBoundingClientRect().left - drag.offset);
 });
-const stopResizing = () => {
-  const pointer = drag?.pointer;
+splitter.addEventListener('lostpointercapture', () => {
   drag = undefined;
   document.body.classList.remove('resizing');
-  if (pointer !== undefined && splitter.hasPointerCapture(pointer)) splitter.releasePointerCapture(pointer);
-};
-splitter.addEventListener('pointerup', stopResizing);
-splitter.addEventListener('pointercancel', stopResizing);
-splitter.addEventListener('lostpointercapture', stopResizing);
-mobile.addEventListener('change', stopResizing);
+});
+mobile.addEventListener('change', () => { if (drag) splitter.releasePointerCapture(drag.pointer); });
 splitter.addEventListener('keydown', event => {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
   event.preventDefault();

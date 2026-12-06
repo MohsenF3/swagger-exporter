@@ -1,21 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { preview } from 'vite';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
-const server = createServer(async (request, response) => {
-  try {
-    const path = new URL(request.url, 'http://localhost').pathname;
-    if (path.includes('..')) throw new Error('Invalid path');
-    response.setHeader('Content-Type', { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[extname(path)] ?? 'application/octet-stream');
-    response.end(await readFile(join(root, path)));
-  } catch { response.statusCode = 404; response.end(); }
-});
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const server = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' });
+const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
 const profile = await mkdtemp(join(tmpdir(), 'swagger-layout-'));
 const browser = spawn(process.env.CHROME_BIN ?? 'google-chrome', ['--headless=new', '--disable-gpu', '--remote-debugging-port=0', `--user-data-dir=${profile}`, ...(process.env.CHROME_NO_SANDBOX === '1' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 let socket;
@@ -55,12 +48,15 @@ try {
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
-  const loaded = new Promise(resolve => {
-    const listener = event => { if (JSON.parse(event.data).method === 'Page.loadEventFired') { socket.removeEventListener('message', listener); resolve(); } };
-    socket.addEventListener('message', listener);
-  });
-  await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/workspace.html` });
-  await loaded;
+  const navigate = async path => {
+    const loaded = new Promise(resolve => {
+      const listener = event => { if (JSON.parse(event.data).method === 'Page.loadEventFired') { socket.removeEventListener('message', listener); resolve(); } };
+      socket.addEventListener('message', listener);
+    });
+    await send('Page.navigate', { url: `${origin}${path}` });
+    await loaded;
+  };
+  await navigate('/workspace.html');
   const permissions = Array.from({ length: 30 }, (_, index) => `MANAGE_STAFF_PERMISSION_${index}`);
   const schema = { type: 'array', items: { type: 'object', properties: { id: { type: 'integer' }, permissions: { type: 'array', items: { type: 'string', enum: permissions } } } } };
   const fixture = { openapi: '3.1.0', info: { title: 'Layout check', version: '1' }, paths: Object.fromEntries(Array.from({ length: 80 }, (_, index) => [`/products/${index}`, { get: { summary: 'Product', responses: { '200': { description: 'OK', content: { 'application/json': { schema, example: Array.from({ length: 100 }, (_, id) => ({ id })) } } } } } }])) };
@@ -157,7 +153,7 @@ try {
   assert.equal(controls.generated, true);
   await send('Page.bringToFront');
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await send('Browser.grantPermissions', { origin: `http://127.0.0.1:${server.address().port}`, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
+  await send('Browser.grantPermissions', { origin, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
   const copyFeedback = () => evaluate(`(async () => {
     const message = document.getElementById('toast-message');
     for (let n = 0; n < 100; n++) {
@@ -257,8 +253,8 @@ try {
         const element = document.getElementById(id);
         element.focus();
         const style = getComputedStyle(element);
-        const visible = getComputedStyle(id === 'file' || id === 'generated-examples' ? element.parentElement : element);
-        return { id, focused: element === document.activeElement, visible: element.matches(':focus-visible'), outline: style.outlineStyle, shadow: style.boxShadow, border: visible.borderTopColor };
+        const parentStyle = getComputedStyle(id === 'file' || id === 'generated-examples' ? element.parentElement : element);
+        return { id, outline: style.outlineStyle, shadow: style.boxShadow, border: parentStyle.borderTopColor };
       });
     })()`);
     for (const focus of focusStyles) {
@@ -276,12 +272,7 @@ try {
   assert.ok(!popup.includes('spec-url') && !popup.includes('manual-form'));
   assert.ok(popup.includes('id="extract"') && popup.includes('id="import"') && popup.includes('id="candidates"'));
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
-  const popupLoaded = new Promise(resolve => {
-    const listener = event => { if (JSON.parse(event.data).method === 'Page.loadEventFired') { socket.removeEventListener('message', listener); resolve(); } };
-    socket.addEventListener('message', listener);
-  });
-  await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/popup.html` });
-  await popupLoaded;
+  await navigate('/popup.html');
   const popupTheme = await evaluate(`(async () => {
     for (let n = 0; n < 100; n++) {
       if (document.querySelector('#extract') && getComputedStyle(document.documentElement).backgroundColor === 'rgb(21, 35, 48)') {
@@ -300,6 +291,6 @@ try {
   socket?.close();
   const exited = new Promise(resolve => browser.once('exit', resolve));
   if (browser.exitCode === null) { browser.kill('SIGTERM'); await exited; }
-  server.close();
+  await server.close();
   await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }

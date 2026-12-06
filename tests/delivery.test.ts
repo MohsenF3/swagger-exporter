@@ -4,10 +4,8 @@ import { setImmediate } from 'node:timers/promises';
 import { openWorkspace, receiveWorkspace } from '../src/delivery.ts';
 import { MAX_BYTES, parseSpec } from '../src/contract.ts';
 
-type Updated = (id: number, info: chrome.tabs.OnUpdatedInfo) => void;
 type Message = (message: unknown, sender: chrome.runtime.MessageSender, respond: (reply: { received: boolean }) => void) => void;
 function fakeBrowser() {
-  const updates = new Set<Updated>();
   const messages = new Set<Message>();
   const created: unknown[] = [];
   const activated: number[] = [];
@@ -18,7 +16,6 @@ function fakeBrowser() {
       create: async (options: unknown) => { created.push(options); return { id: 7 }; },
       getCurrent: async (): Promise<{ id?: number }> => ({ id: 7 }),
       update: async (id: number) => { activated.push(id); },
-      onUpdated: { addListener: (fn: Updated) => updates.add(fn), removeListener: (fn: Updated) => updates.delete(fn) },
     },
     runtime: {
       id: 'extension', getURL: (path: string) => `chrome-extension://extension/${path}`,
@@ -26,52 +23,33 @@ function fakeBrowser() {
       onMessage: { addListener: (fn: Message) => messages.add(fn), removeListener: (fn: Message) => messages.delete(fn) },
     },
   };
-  return { fake, browser: fake as unknown as typeof chrome, updates, messages, created, activated, calls: () => calls,
-    ready: (id = 7) => { for (const listener of updates) listener(id, { status: 'complete' }); },
-  };
+  return { fake, browser: fake as unknown as typeof chrome, messages, created, activated, calls: () => calls };
 }
 
-test('delivery waits for readiness, targets workspace, activates after acknowledgement and cleans up', async () => {
+test('delivery retries a missing receiver and activates only after acknowledgement', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
   const f = fakeBrowser();
   f.fake.send = async message => {
     assert.deepEqual(message, { type: 'import-spec', targetTab: 7, text: '{}', hash: '#/x', source: 'Swagger' });
-    if (f.calls() === 1) throw new Error('No receiver');
+    if (f.calls() === 1) throw new Error('Could not establish connection. Receiving end does not exist.');
     return { received: true };
   };
   const delivery = openWorkspace('{}', '#/x', 'Swagger', f.browser);
   await setImmediate();
-  assert.equal(f.updates.size, 1);
   assert.deepEqual(f.activated, []);
-  f.ready(8);
   assert.equal(f.calls(), 1);
-  f.ready();
-  f.ready();
-  await delivery;
-  assert.deepEqual(f.activated, [7]);
-  assert.equal(f.updates.size, 0);
-  assert.deepEqual(f.created, [{ url: 'chrome-extension://extension/workspace.html', active: false }]);
-});
-
-test('readiness during in-flight send triggers retry without parallel delivery', async () => {
-  const f = fakeBrowser();
-  let release!: (reply: unknown) => void;
-  f.fake.send = async () => f.calls() === 1 ? new Promise(resolve => { release = resolve; }) : { received: true };
-  const delivery = openWorkspace('{}', '', '', f.browser);
-  await setImmediate();
-  f.ready();
-  assert.equal(f.calls(), 1);
-  release(undefined);
+  context.mock.timers.tick(100);
   await delivery;
   assert.equal(f.calls(), 2);
   assert.deepEqual(f.activated, [7]);
-  assert.equal(f.updates.size, 0);
+  assert.deepEqual(f.created, [{ url: 'chrome-extension://extension/workspace.html', active: false }]);
 });
 
-test('rejection and timeout remove listeners; late acknowledgement cannot activate tab', async context => {
+test('rejection ends transfer and late acknowledgement cannot activate tab after timeout', async context => {
   const rejected = fakeBrowser();
   rejected.fake.send = async () => ({ received: false });
   await assert.rejects(openWorkspace('{}', '', '', rejected.browser), /Specification import failed/);
-  assert.equal(rejected.updates.size, 0);
+  assert.equal(rejected.calls(), 1);
   assert.deepEqual(rejected.activated, []);
 
   context.mock.timers.enable({ apis: ['setTimeout'] });
@@ -83,17 +61,15 @@ test('rejection and timeout remove listeners; late acknowledgement cannot activa
   await setImmediate();
   context.mock.timers.tick(8000);
   await failed;
-  assert.equal(f.updates.size, 0);
   release({ received: true });
   await setImmediate();
   assert.deepEqual(f.activated, []);
 });
 
-test('activation failure reports received specification and removes lifecycle listeners', async () => {
+test('activation failure reports received specification without retrying', async () => {
   const f = fakeBrowser();
   f.fake.tabs.update = async () => { throw new Error('Tab closed'); };
   await assert.rejects(openWorkspace('{}', '', '', f.browser), /received specification but could not activate/);
-  assert.equal(f.updates.size, 0);
   assert.equal(f.calls(), 1);
 });
 
@@ -114,7 +90,6 @@ test('file-import workspace opens without delivery or listeners', async () => {
   await openWorkspace(undefined, '', '', f.browser);
   assert.deepEqual(f.created, [{ url: 'chrome-extension://extension/workspace.html', active: true }]);
   assert.equal(f.calls(), 0);
-  assert.equal(f.updates.size, 0);
 });
 
 test('sender and receiver deliver through validated loading together', async () => {
@@ -130,7 +105,6 @@ test('sender and receiver deliver through validated loading together', async () 
   await openWorkspace(text, '', '', f.browser);
   assert.equal(loaded.length, 1);
   assert.deepEqual(f.activated, [7]);
-  assert.equal(f.updates.size, 0);
   stop();
 });
 

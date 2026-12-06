@@ -3,21 +3,18 @@ import { object, type ObjectValue } from './contract.ts';
 export const stringList = (value: unknown): string[] => Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 
 export function resolveSchema(value: unknown, references: ObjectValue, seen = new Set<string>()): unknown {
-  if (!object(value)) return value;
-  if (typeof value.$ref === 'string' && !seen.has(value.$ref) && Object.hasOwn(references, value.$ref) && seen.size < 40) {
-    const target = resolveSchema(references[value.$ref], references, new Set(seen).add(value.$ref));
-    const siblings = Object.fromEntries(Object.entries(value).filter(([key]) => key !== '$ref'));
-    if (object(target) && Object.keys(siblings).every(key => !(key in target) || JSON.stringify(siblings[key]) === JSON.stringify(target[key]))) return { ...target, ...siblings };
-    if (!Object.keys(siblings).length) return target;
-    return value;
-  }
-  // ponytail: only flatten a single compatible allOf wrapper; keep intersections/unions explicit until a semantic resolver is needed.
-  if (Array.isArray(value.allOf) && value.allOf.length === 1 && seen.size < 40) {
-    const target = resolveSchema(value.allOf[0], references, new Set(seen).add(`allOf:${seen.size}`));
-    const siblings = Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'allOf'));
-    if (object(target) && Object.keys(siblings).every(key => !(key in target) || JSON.stringify(siblings[key]) === JSON.stringify(target[key]))) return { ...target, ...siblings };
-  }
-  return value;
+  if (!object(value) || seen.size >= 40) return value;
+  const ref = value.$ref;
+  // ponytail: flatten only one compatible allOf branch; keep complex composition explicit.
+  const wrapper = typeof ref === 'string' && !seen.has(ref) && Object.hasOwn(references, ref) ? '$ref'
+    : Array.isArray(value.allOf) && value.allOf.length === 1 ? 'allOf' : undefined;
+  if (!wrapper) return value;
+  const target = wrapper === '$ref'
+    ? resolveSchema(references[ref as string], references, new Set(seen).add(ref as string))
+    : resolveSchema((value.allOf as unknown[])[0], references, new Set(seen).add(`allOf:${seen.size}`));
+  const siblings = Object.fromEntries(Object.entries(value).filter(([key]) => key !== wrapper));
+  if (object(target) && Object.keys(siblings).every(key => !(key in target) || JSON.stringify(siblings[key]) === JSON.stringify(target[key]))) return { ...target, ...siblings };
+  return wrapper === '$ref' && !Object.keys(siblings).length ? target : value;
 }
 
 export function schemaType(value: unknown, references: ObjectValue, depth = 0): string {

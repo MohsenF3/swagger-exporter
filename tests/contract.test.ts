@@ -39,10 +39,8 @@ test('extracts complete endpoint with local references and inherited security', 
   assert.deepEqual({ ...(contract.data.securitySchemes as object) }, fixture.components.securitySchemes);
   assert.deepEqual({ ...(contract.data.references as object) }, { '#/components/schemas/Product': fixture.components.schemas.Product });
   const markdown = exportContract(contract);
-  for (const output of [markdown]) {
-    for (const required of ['currency', 'Default', 'Enum', '404', 'example', 'parent', 'Authentication schemes']) assert.ok(output.includes(required), required);
-    assert.ok(!output.includes('Unused'));
-  }
+  for (const required of ['currency', 'Default', 'Enum', '404', 'example', 'parent', 'Authentication schemes']) assert.ok(markdown.includes(required), required);
+  assert.ok(!markdown.includes('Unused'));
 });
 
 test('respects endpoint security override and does not generate examples', () => {

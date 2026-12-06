@@ -16,7 +16,7 @@ npm run check
 3. Click **Load unpacked** and select this project's `dist` folder.
 4. Sign into Swagger normally, then open an endpoint.
 5. Click the extension and **Extract current endpoint**. Keep popup open until preview loads.
-6. Confirm the endpoint, review warnings and illustrative examples, then choose **Copy Markdown**. Generated examples start enabled; uncheck them for schema-only context. For paste-ready types, switch the export view to **TypeScript** and choose **Copy TypeScript**.
+6. Confirm the endpoint, review warnings and illustrative examples, then choose **Copy Markdown**. Generated examples start enabled; uncheck them for schema-only context. For paste-ready types, select the **TypeScript** tab and choose **Copy TypeScript**.
 
 For your backend, start at `https://silver.towallet.org/api/docs/`. Its server advertises HTTP Basic authentication. Real authenticated retrieval still needs testing in your browser; successful page login does not guarantee specification retrieval.
 

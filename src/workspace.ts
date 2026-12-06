@@ -11,7 +11,8 @@ let documentValue: ObjectValue | undefined;
 let items: Operation[] = [];
 let selected: Contract | undefined;
 let importGeneration = 0;
-const view = get<HTMLSelectElement>('export-view');
+const tabs = [get('markdown-tab'), get('typescript-tab')];
+let typescript = false;
 const copy = get<HTMLButtonElement>('copy');
 const typescriptSource = get('typescript-source');
 const mode = get<HTMLSelectElement>('export-mode');
@@ -105,8 +106,7 @@ function show(operation: Operation): void {
 }
 
 function renderPreview(contract: Contract): void {
-  const typescript = view.value === 'typescript';
-  for (const id of ['markdown-options', 'markdown-warnings', 'sections']) get(id).hidden = typescript;
+  get('markdown-preview').hidden = typescript;
   get('typescript-preview').hidden = !typescript;
   copy.textContent = typescript ? 'Copy TypeScript' : 'Copy Markdown';
   if (typescript) {
@@ -196,7 +196,25 @@ get<HTMLInputElement>('file').addEventListener('change', async event => {
   finally { input.value = ''; }
 });
 search.addEventListener('input', renderList);
-for (const control of [view, mode, generatedExamples]) {
+tabs.forEach((tab, index) => {
+  tab.addEventListener('click', () => {
+    typescript = index === 1;
+    tabs.forEach(item => {
+      item.tabIndex = item === tab ? 0 : -1;
+      item.setAttribute('aria-selected', String(item === tab));
+    });
+    if (selected) renderPreview(selected);
+  });
+  tab.addEventListener('keydown', event => {
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1
+      : ['ArrowLeft', 'ArrowRight'].includes(event.key) ? 1 - index : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    tabs[next].focus({ preventScroll: true });
+    tabs[next].click();
+  });
+});
+for (const control of [mode, generatedExamples]) {
   control.addEventListener('change', () => { if (selected) renderPreview(selected); });
 }
 
@@ -225,7 +243,6 @@ toastDismiss.addEventListener('click', () => { clearToast(); copy.focus({ preven
 let copying = false;
 copy.addEventListener('click', async () => {
   if (!selected || copying) return;
-  const typescript = view.value === 'typescript';
   const format = typescript ? 'TypeScript' : 'Markdown';
   copying = true;
   try {

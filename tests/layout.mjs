@@ -152,7 +152,7 @@ try {
   const narrowTable = await permissionsTable();
   assert.ok(narrowTable.contained && !narrowTable.overflow && narrowTable.content > narrowTable.width, JSON.stringify(narrowTable));
   assert.ok(narrowTable.columns.every(width => width >= 70), JSON.stringify(narrowTable));
-  const controls = await evaluate(`({ buttons: [...document.querySelectorAll('.toolbar button')].map(button => button.id), generated: document.getElementById('generated-examples').checked })`);
+  const controls = await evaluate(`({ buttons: [...document.querySelectorAll('.toolbar > button')].map(button => button.id), generated: document.getElementById('generated-examples').checked })`);
   assert.deepEqual(controls.buttons, ['copy']);
   assert.equal(controls.generated, true);
   await send('Page.bringToFront');
@@ -183,13 +183,18 @@ try {
     assert.deepEqual(copied.split('\n').filter(line => line.startsWith('## ')).map(line => line.replace(/\\([\[\]])/g, '$1')), headings.map(heading => `## ${heading}`));
     assert.ok(copied.includes(mode === 'raw' ? '## references' : 'backend-provided'));
   }
-  const setView = value => evaluate(`document.getElementById('export-view').value = ${JSON.stringify(value)}; document.getElementById('export-view').dispatchEvent(new Event('change'))`);
-  assert.equal(await evaluate(`document.getElementById('export-view').value`), 'markdown');
-  await setView('typescript');
+  const setView = value => evaluate(`document.getElementById(${JSON.stringify(`${value}-tab`)}).click()`);
+  assert.equal(await evaluate(`document.querySelector('[role="tab"][aria-selected="true"]').id`), 'markdown-tab');
+  await evaluate(`document.getElementById('markdown-tab').focus()`);
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight' });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight' });
+  assert.equal(await evaluate(`document.activeElement.id`), 'typescript-tab');
+  assert.equal(await evaluate(`document.querySelector('[role="tab"][aria-selected="true"]').id`), 'typescript-tab');
+  assert.equal(await evaluate(`document.getElementById('markdown-tab').tabIndex`), -1);
   const typescript = await evaluate(`document.getElementById('typescript-source').textContent`);
   assert.match(typescript, /export type GetProducts1Response200Json/);
   assert.doesNotMatch(typescript, /backend-provided|"id": 99/);
-  assert.equal(await evaluate(`document.getElementById('markdown-options').hidden`), true);
+  assert.equal(await evaluate(`document.getElementById('markdown-preview').hidden`), true);
   assert.equal(await evaluate(`document.getElementById('typescript-preview').hidden`), false);
   assert.equal(await evaluate(`document.getElementById('copy').textContent`), 'Copy TypeScript');
   await clickCopy();
@@ -247,7 +252,7 @@ try {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab' });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab' });
     const focusStyles = await evaluate(`(() => {
-      const ids = ['search', 'export-mode', 'export-view', 'copy', 'generated-examples', 'file'];
+      const ids = ['search', 'export-mode', 'markdown-tab', 'copy', 'generated-examples', 'file'];
       return ids.map(id => {
         const element = document.getElementById(id);
         element.focus();

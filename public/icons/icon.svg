@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#096a70"/>
+  <path id="brace" d="M52 32h-4a9 9 0 0 0-9 9v9c0 8-4 14-11 14 7 0 11 6 11 14v9a9 9 0 0 0 9 9h4" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <use href="#brace" transform="translate(128 0) scale(-1 1)"/>
+</svg>
